@@ -502,7 +502,7 @@ func _handle_ground_physics(delta: float) -> void:
 	_headbob_effect(delta)
 
 
-func _is_on_rigid_body() -> bool:
+func is_on_rigid_body() -> bool:
 	if not is_on_floor():
 		return false
 	var floor_threshold := cos(floor_max_angle)
@@ -525,7 +525,7 @@ func _physics_process(delta: float) -> void:
 	var jump_just_pressed := Input.is_action_just_pressed("jump")
 	var jump_held := Input.is_action_pressed("jump")
 	# Held jump must not repeatedly launch the player from a rigid body.
-	var on_rigid_body := _is_on_rigid_body()
+	var on_rigid_body := is_on_rigid_body()
 	var jump_pressed := jump_just_pressed or (AutoBhop and jump_held and not on_rigid_body)
 
 	_jump_this_tick = false
