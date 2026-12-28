@@ -11,9 +11,13 @@ config_version=5
 [application]
 
 config/name="source mov"
-run/main_scene="uid://ctlyrewronppr"
+run/main_scene="res://main_menu.tscn"
 config/features=PackedStringArray("4.8", "Forward Plus")
 config/icon="res://icon.svg"
+
+[autoload]
+
+GameSettings="*res://game_settings.gd"
 
 [display]
 

@@ -108,7 +108,11 @@ func get_move_speed() -> float:
 
 
 func _ready() -> void:
+	add_to_group("player")
 	_box_puller = get_node_or_null("BoxPuller")
+	var settings := get_node_or_null("/root/GameSettings")
+	if settings != null:
+		look_sensitivity = float(settings.get("look_sensitivity"))
 	for child in %WorldModel.find_children("*", "VisualInstance3D"):
 		child.set_layer_mask_value(1, false)
 		child.set_layer_mask_value(2, true)
