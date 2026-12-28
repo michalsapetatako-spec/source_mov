@@ -95,8 +95,7 @@ func _try_start_pull() -> void:
 	_pulled_body = body
 	_saved_gravity_scale = body.gravity_scale
 	body.gravity_scale = 0.0
-	body.linear_velocity = Vector3.ZERO
-	body.angular_velocity = Vector3.ZERO
+	# Preserve existing momentum when grabbing; rotation is handled by physics.
 	body.sleeping = false
 
 
@@ -130,8 +129,10 @@ func _physics_process(delta: float) -> void:
 		desired_velocity = desired_velocity.normalized() * max_pull_speed
 
 	var weight := clampf(delta * pull_response, 0.0, 1.0)
-	_pulled_body.linear_velocity = _pulled_body.linear_velocity.lerp(desired_velocity, weight)
-	_pulled_body.angular_velocity = Vector3.ZERO
+	var velocity_error := desired_velocity - _pulled_body.linear_velocity
+	# A central impulse pulls without inventing torque or erasing angular momentum.
+	_pulled_body.sleeping = false
+	_pulled_body.apply_central_impulse(velocity_error * _pulled_body.mass * weight)
 
 
 func _release_pull() -> void:
@@ -140,8 +141,7 @@ func _release_pull() -> void:
 	if is_instance_valid(_pulled_body):
 		var body := _pulled_body
 		body.gravity_scale = _saved_gravity_scale
-		body.linear_velocity = Vector3.ZERO
-		body.angular_velocity = Vector3.ZERO
+		# Keep both velocities: releasing is a throw, not a stop.
 		body.sleeping = false
 	_pulled_body = null
 
