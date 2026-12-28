@@ -98,7 +98,7 @@ var _head: Node3D = null
 var _head_standing_y := 0.0
 var _jump_player: AudioStreamPlayer = null
 var _land_player: AudioStreamPlayer = null
-var _box_cursor: Node = null
+var _box_puller: Node = null
 
 
 func get_move_speed() -> float:
@@ -109,7 +109,7 @@ func get_move_speed() -> float:
 
 
 func _ready() -> void:
-	_box_cursor = get_node_or_null("BoxCursor")
+	_box_puller = get_node_or_null("BoxPuller")
 	for child in %WorldModel.find_children("*", "VisualInstance3D"):
 		child.set_layer_mask_value(1, false)
 		child.set_layer_mask_value(2, true)
@@ -181,7 +181,7 @@ func _play_sound(player: AudioStreamPlayer, stream: AudioStream, extra_db: float
 
 
 func _unhandled_input(event) -> void:
-	if _box_cursor != null and bool(_box_cursor.call(&"handle_input", event)):
+	if _box_puller != null and bool(_box_puller.call(&"handle_input", event)):
 		return
 
 	if event.is_action_pressed("ui_cancel"):
@@ -399,7 +399,7 @@ func _handle_slide_physics(delta: float) -> void:
 func _push_rigid_bodies(push_velocity: Vector3, _delta: float) -> void:
 	if not push_rigid_bodies:
 		return
-	if _box_cursor != null and bool(_box_cursor.call(&"is_dragging")):
+	if _box_puller != null and bool(_box_puller.call(&"is_pulling")):
 		return
 	var flat: Vector3 = Vector3(push_velocity.x, 0.0, push_velocity.z)
 	var speed: float = flat.length()
