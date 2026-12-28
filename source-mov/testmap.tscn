@@ -10,8 +10,6 @@
 [ext_resource type="Material" path="res://water/water_material.tres" id="5_ov2oi"]
 [ext_resource type="Texture2D" uid="uid://cnn45e47pvdal" path="res://textures/skybox-day.png" id="6_dbxb2"]
 [ext_resource type="PackedScene" path="res://physics_box.tscn" id="8_x6wp4"]
-[ext_resource type="Script" uid="uid://dw53yegarquk2" path="res://weapon_pickup.gd" id="9_e86xl"]
-[ext_resource type="PackedScene" uid="uid://b4mkjobwe1oip" path="res://low_poly_katana.glb" id="10_u53cx"]
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ys0t5"]
 albedo_color = Color(0.3828125, 0.18777944, 0.08563036, 1)
@@ -96,10 +94,3 @@ environment = SubResource("Environment_6seei")
 
 [node name="PhysicsBox" parent="." unique_id=1298301748 instance=ExtResource("8_x6wp4")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.499331, 3.6443062, -0.7524197)
-
-[node name="katana" type="Node3D" parent="." unique_id=939200203]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.704147, -0.36184442, -0.16389278)
-script = ExtResource("9_e86xl")
-
-[node name="low_poly_katana" parent="katana" unique_id=1502524978 instance=ExtResource("10_u53cx")]
-transform = Transform3D(0.28039503, 0, 0, 0, 0.24909158, -0.12874295, 0, 0.12874295, 0.24909158, 0, -0.090559274, -0.3207829)

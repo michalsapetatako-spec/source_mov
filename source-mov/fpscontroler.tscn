@@ -1,7 +1,6 @@
 [gd_scene format=3 uid="uid://ojsq56j0jkwl"]
 
 [ext_resource type="Script" uid="uid://djoic4hsotesr" path="res://fpscontroler.gd" id="1_n305w"]
-[ext_resource type="Script" uid="uid://tphyaps068b7" path="res://weapon_manager.gd" id="2_qh8qm"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_mdnkp"]
 
@@ -28,6 +27,3 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.4972734, 0)
 [node name="Camera3D" type="Camera3D" parent="Head" unique_id=1372506015]
 unique_name_in_owner = true
 cull_mask = 1048573
-
-[node name="WeaponManager" type="Node3D" parent="." unique_id=658171758]
-script = ExtResource("2_qh8qm")
