@@ -28,6 +28,13 @@ func is_pulling() -> bool:
 	return _pulled_body != null
 
 
+func _player_on_rigid_body() -> bool:
+	var player := get_parent()
+	if player != null and player.has_method("is_on_rigid_body"):
+		return bool(player.call("is_on_rigid_body"))
+	return false
+
+
 func handle_input(event: InputEvent) -> bool:
 	if event.is_action_pressed("ui_cancel"):
 		_pull_requested = false
@@ -60,6 +67,8 @@ func _handle_left_button(event: InputEventMouseButton) -> bool:
 
 func _try_start_pull() -> void:
 	if _pulled_body != null:
+		return
+	if _player_on_rigid_body():
 		return
 	var camera := get_viewport().get_camera_3d()
 	if camera == null:
@@ -100,6 +109,9 @@ func _physics_process(delta: float) -> void:
 		return
 	if not is_instance_valid(_pulled_body):
 		_pulled_body = null
+		return
+	if _player_on_rigid_body():
+		_release_pull()
 		return
 	if Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED:
 		_release_pull()
