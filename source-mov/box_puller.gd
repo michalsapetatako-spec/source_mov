@@ -4,9 +4,9 @@ const CrosshairScript = preload("res://crosshair.gd")
 
 @export var pull_range := 12.0
 @export var hold_distance := 2.5
-@export var pull_stiffness := 6.0
-@export var max_pull_speed := 8.0
-@export var pull_response := 10.0
+@export var pull_stiffness := 12.0
+@export var max_pull_speed := 20.0
+@export var pull_response := 14.0
 @export var min_pull_height := 0.5
 
 var _pulled_body: RigidBody3D = null
@@ -121,12 +121,20 @@ func _physics_process(delta: float) -> void:
 		_release_pull()
 		return
 
+	var body_position := _pulled_body.global_position
+	if camera.global_position.distance_to(body_position) > pull_range:
+		_release_pull()
+		return
+
 	var target := camera.global_position - camera.global_transform.basis.z * hold_distance
 	target.y = maxf(target.y, min_pull_height)
-	var offset := target - _pulled_body.global_position
-	var desired_velocity := offset * pull_stiffness
-	if desired_velocity.length() > max_pull_speed:
-		desired_velocity = desired_velocity.normalized() * max_pull_speed
+	var offset := target - body_position
+	var distance := offset.length()
+	var desired_velocity := Vector3.ZERO
+	if distance > 0.001:
+		# Farther from the crosshair's hold point means a faster pull.
+		var speed := minf(distance * pull_stiffness, max_pull_speed)
+		desired_velocity = offset / distance * speed
 
 	var weight := clampf(delta * pull_response, 0.0, 1.0)
 	var velocity_error := desired_velocity - _pulled_body.linear_velocity
