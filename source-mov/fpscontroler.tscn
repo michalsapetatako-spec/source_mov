@@ -8,6 +8,8 @@
 
 [node name="CharacterBody3D" type="CharacterBody3D" unique_id=1568547216]
 script = ExtResource("1_n305w")
+platform_floor_layers = 0
+platform_on_leave = 2
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=306547213]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
