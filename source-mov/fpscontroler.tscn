@@ -1,0 +1,33 @@
+[gd_scene format=3 uid="uid://ojsq56j0jkwl"]
+
+[ext_resource type="Script" uid="uid://djoic4hsotesr" path="res://fpscontroler.gd" id="1_n305w"]
+[ext_resource type="Script" uid="uid://tphyaps068b7" path="res://weapon_manager.gd" id="2_qh8qm"]
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_mdnkp"]
+
+[sub_resource type="CapsuleMesh" id="CapsuleMesh_euu36"]
+
+[node name="CharacterBody3D" type="CharacterBody3D" unique_id=1568547216]
+script = ExtResource("1_n305w")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=306547213]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+shape = SubResource("CapsuleShape3D_mdnkp")
+
+[node name="WorldModel" type="Node3D" parent="." unique_id=1723759669]
+unique_name_in_owner = true
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="WorldModel" unique_id=528779040]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+mesh = SubResource("CapsuleMesh_euu36")
+
+[node name="Head" type="Node3D" parent="." unique_id=1670211218]
+unique_name_in_owner = true
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.4972734, 0)
+
+[node name="Camera3D" type="Camera3D" parent="Head" unique_id=1372506015]
+unique_name_in_owner = true
+cull_mask = 1048573
+
+[node name="WeaponManager" type="Node3D" parent="." unique_id=658171758]
+script = ExtResource("2_qh8qm")

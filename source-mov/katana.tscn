@@ -1,0 +1,719 @@
+[gd_scene format=3 uid="uid://rpsie7aejf4e"]
+
+[ext_resource type="PackedScene" uid="uid://b4mkjobwe1oip" path="res://low_poly_katana.glb" id="2_8ih5n"]
+
+[sub_resource type="PhysicsMaterial" id="PhysicsMaterial_katana"]
+friction = 0.7
+bounce = 0.1
+
+[sub_resource type="GDScript" id="GDScript_okte2"]
+script/source = "@tool
+class_name KatanaPickup
+extends RigidBody3D
+
+enum State { FLOOR, HELD, THROWN }
+
+@export_group(\"Model\")
+@export_file(\"*.glb\", \"*.gltf\", \"*.fbx\", \"*.obj\", \"*.dae\", \"*.tscn\", \"*.scn\") var model_path := \"\"
+@export var auto_find_model := true
+@export var auto_fit := true
+@export var target_length := 1.1
+@export var model_scale := 1.0
+@export var auto_align := true
+@export var blade_flip := false
+@export var center_model := true
+@export var model_rotation_degrees := Vector3.ZERO
+@export var pivot_offset := Vector3.ZERO
+@export_file(\"*.png\", \"*.jpg\", \"*.jpeg\", \"*.webp\", \"*.exr\") var texture_path := \"\"
+@export var auto_find_texture := true
+@export var texture_nearest := true
+@export var texture_metallic := 0.7
+@export var texture_roughness := 0.35
+
+@export_group(\"Held Pose\")
+@export var held_offset := Vector3.ZERO
+@export var held_rotation_degrees := Vector3.ZERO
+
+@export_group(\"Swing\")
+@export var swing_pose_degrees := Vector3(-70.0, 18.0, 32.0)
+@export var swing_time := 0.14
+@export var swing_return_time := 0.22
+@export var swing_range := 2.2
+@export var swing_impulse := 7.0
+@export var attack_cooldown := 0.45
+
+@export_group(\"Throw\")
+@export var throw_spin := Vector3(10.0, 4.0, 6.0)
+@export var throw_spawn_distance := 0.9
+@export var ignore_thrower := true
+@export var pickup_delay := 1.2
+
+@export_group(\"Pickup Style\")
+@export var floating := true
+@export var float_height := 0.85
+@export var float_bob := 0.05
+@export var float_bob_speed := 2.0
+@export var float_spin_speed := 0.7
+
+@export_group(\"HUD\")
+@export var prompt_text := \"E  pick up\"
+@export var prompt_height := 0.55
+
+@export_group(\"Debug\")
+@export var rebuild_preview := false
+@export var debug_verbose := true
+@export var debug_print_hits := false
+
+var state: int = State.FLOOR
+var _pivot: Node3D = null
+var _shape: CollisionShape3D = null
+var _prompt: Label3D = null
+var _rest_rotation := Vector3.ZERO
+var _cooldown := 0.0
+var _thrown_time := 0.0
+var _holder: Node = null
+var _swing_tween: Tween = null
+var _float_time := 0.0
+var _float_base_y := 0.0
+var _resolved_model_path := \"\"
+var _preview_sig := \"\"
+
+
+func _ready() -> void:
+	_ensure_nodes()
+	continuous_cd = true
+	_build_model()
+	_rest_rotation = _pivot.rotation
+	if Engine.is_editor_hint():
+		_preview_sig = _signature()
+		return
+	_make_prompt()
+	add_to_group(\"pickup\")
+	if floating:
+		_enter_float()
+	else:
+		sleeping = true
+
+
+func _ensure_nodes() -> void:
+	_pivot = get_node_or_null(\"Pivot\") as Node3D
+	if _pivot == null:
+		_pivot = Node3D.new()
+		_pivot.name = \"Pivot\"
+		add_child(_pivot)
+	_shape = get_node_or_null(\"CollisionShape3D\") as CollisionShape3D
+	if _shape == null:
+		_shape = CollisionShape3D.new()
+		_shape.name = \"CollisionShape3D\"
+		add_child(_shape)
+
+
+func _signature() -> String:
+	return \"%s|%s|%s|%s|%s|%s|%s|%s|%s|%s\" % [
+		model_path,
+		str(model_rotation_degrees),
+		str(pivot_offset),
+		str(center_model),
+		str(auto_fit),
+		str(auto_align),
+		str(blade_flip),
+		str(target_length),
+		str(model_scale),
+		texture_path
+	]
+
+
+func _process(delta: float) -> void:
+	if Engine.is_editor_hint():
+		_editor_preview_tick()
+		return
+
+	_cooldown = maxf(_cooldown - delta, 0.0)
+	_update_prompt_anchor()
+
+	if state == State.THROWN:
+		_thrown_time += delta
+		if _thrown_time >= pickup_delay or sleeping:
+			_land()
+	elif state == State.FLOOR and floating:
+		_float_time += delta
+		var bob: float = sin(_float_time * float_bob_speed) * float_bob
+		position.y = _float_base_y + bob
+		rotate_y(float_spin_speed * delta)
+
+
+func _editor_preview_tick() -> void:
+	if rebuild_preview:
+		rebuild_preview = false
+		_rebuild_model()
+		_preview_sig = _signature()
+		return
+	if _signature() != _preview_sig:
+		_rebuild_model()
+		_preview_sig = _signature()
+
+
+func _rebuild_model() -> void:
+	_ensure_nodes()
+	for child in _pivot.get_children():
+		child.free()
+	_build_model()
+	_rest_rotation = _pivot.rotation
+
+
+func _enter_float() -> void:
+	state = State.FLOOR
+	freeze = true
+	sleeping = false
+	collision_layer = 0
+	collision_mask = 0
+	_float_time = 0.0
+	_snap_to_float()
+
+
+func _snap_to_float() -> void:
+	var from: Vector3 = global_position + Vector3.UP * 0.2
+	var ignore: Array[RID] = [get_rid()]
+	var query := PhysicsRayQueryParameters3D.create(from, from - Vector3.UP * 8.0, 1, ignore)
+	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(query)
+	var ground_y: float = global_position.y
+	if not hit.is_empty():
+		var point: Vector3 = hit.get(\"position\", global_position)
+		ground_y = point.y
+	_float_base_y = ground_y + float_height
+	position.y = _float_base_y
+	rotation = Vector3.ZERO
+
+
+func _update_prompt_anchor() -> void:
+	if _prompt == null:
+		return
+	_prompt.global_position = global_position + Vector3.UP * prompt_height
+
+
+func _build_model() -> void:
+	var path: String = model_path.strip_edges()
+
+	if path.is_empty() or not ResourceLoader.exists(path):
+		if not path.is_empty():
+			push_warning(\"Katana: no importable file at '%s'.\" % path)
+		if auto_find_model:
+			var found := _auto_find_model()
+			if found.is_empty():
+				push_warning(\"Katana: no .glb/.gltf/.fbx/.obj found in the project. Set Model Path, or the item stays a grey box.\")
+				_build_placeholder()
+				return
+			path = found
+			push_warning(\"Katana: Model Path was empty or wrong, auto-detected '%s'.\" % path)
+		else:
+			_build_placeholder()
+			return
+
+	var packed := load(path) as PackedScene
+	if packed == null:
+		push_warning(\"Katana: '%s' did not load as a PackedScene (is it imported?).\" % path)
+		_build_placeholder()
+		return
+	var inst := packed.instantiate() as Node3D
+	if inst == null:
+		push_warning(\"Katana: could not instantiate '%s'.\" % path)
+		_build_placeholder()
+		return
+
+	_resolved_model_path = path
+	_pivot.add_child(inst)
+	_fit_and_align(inst)
+
+
+func _auto_find_model() -> String:
+	var exts: Array[String] = [\"glb\", \"gltf\", \"fbx\", \"obj\", \"dae\"]
+	var hit := _search_dir(\"res://\", exts, \"katana\", 4)
+	if hit.is_empty():
+		hit = _search_dir(\"res://\", exts, \"\", 2)
+	return hit
+
+
+func _search_dir(path: String, exts: Array[String], must_contain: String, depth: int) -> String:
+	if depth < 0:
+		return \"\"
+	var dir := DirAccess.open(path)
+	if dir == null:
+		return \"\"
+	var subdirs: Array[String] = []
+	dir.list_dir_begin()
+	var entry := dir.get_next()
+	while entry != \"\":
+		if entry.begins_with(\".\"):
+			entry = dir.get_next()
+			continue
+		var full: String = path.path_join(entry)
+		if dir.current_is_dir():
+			subdirs.append(full)
+		else:
+			var ext: String = entry.get_extension().to_lower()
+			var name_ok: bool = must_contain.is_empty() or entry.to_lower().contains(must_contain)
+			if exts.has(ext) and name_ok:
+				dir.list_dir_end()
+				return full
+		entry = dir.get_next()
+	dir.list_dir_end()
+	for sub in subdirs:
+		var found := _search_dir(sub, exts, must_contain, depth - 1)
+		if not found.is_empty():
+			return found
+	return \"\"
+
+
+func _fit_and_align(model: Node3D) -> void:
+	var meshes: Array[MeshInstance3D] = []
+	_gather_meshes(model, meshes)
+	if meshes.is_empty():
+		push_warning(\"Katana: model has no MeshInstance3D inside it.\")
+		model.free()
+		_build_placeholder()
+		return
+
+	var aabb: AABB = _aabb_of(meshes, _pivot)
+	var size: Vector3 = aabb.size
+	var longest: float = maxf(size.x, maxf(size.y, size.z))
+
+	if auto_fit and longest > 0.0001:
+		model.scale *= target_length / longest
+	elif not is_equal_approx(model_scale, 1.0):
+		model.scale *= model_scale
+
+	var used_axis := Vector3.ZERO
+	if auto_align:
+		used_axis = _principal_axis(meshes)
+		if used_axis.length_squared() > 0.0001:
+			var look := Basis.looking_at(used_axis, Vector3.UP)
+			model.transform.basis = look.inverse() * model.transform.basis
+			if blade_flip:
+				model.transform.basis = Basis(Vector3.UP, PI) * model.transform.basis
+		else:
+			var axis: int = 0
+			if size.y >= size.x and size.y >= size.z:
+				axis = 1
+			elif size.z >= size.x and size.z >= size.y:
+				axis = 2
+			if axis == 1:
+				model.transform.basis = Basis(Vector3.RIGHT, -PI * 0.5) * model.transform.basis
+			elif axis == 0:
+				model.transform.basis = Basis(Vector3.UP, PI * 0.5) * model.transform.basis
+
+	if not model_rotation_degrees.is_zero_approx():
+		var tweak := Basis.from_euler(Vector3(
+			deg_to_rad(model_rotation_degrees.x),
+			deg_to_rad(model_rotation_degrees.y),
+			deg_to_rad(model_rotation_degrees.z)
+		))
+		model.transform.basis = tweak * model.transform.basis
+
+	var fitted: AABB = _aabb_of(meshes, _pivot)
+	var center: Vector3 = fitted.get_center()
+	if center_model:
+		model.position -= center
+	else:
+		model.position -= Vector3(center.x, center.y, fitted.end.z)
+	model.position += pivot_offset
+
+	for mi in meshes:
+		mi.set_layer_mask_value(1, true)
+		mi.set_layer_mask_value(2, true)
+
+	_apply_texture(meshes)
+
+	var final_box: AABB = _aabb_of(meshes, _pivot)
+	var box := BoxShape3D.new()
+	box.size = final_box.size.max(Vector3(0.02, 0.02, 0.02))
+	_shape.shape = box
+	_shape.position = final_box.get_center()
+
+	if debug_verbose:
+		print(\"Katana: model ok, meshes=%d, raw size=%s, blade axis=%s\" % [
+			meshes.size(), str(size), str(used_axis)
+		])
+		print(\"Katana: collision box size=%s center=%s\" % [str(box.size), str(_shape.position)])
+
+
+func _principal_axis(meshes: Array[MeshInstance3D]) -> Vector3:
+	var points: Array[Vector3] = []
+	for mi in meshes:
+		if mi.mesh == null:
+			continue
+		var xform: Transform3D = _relative_transform(mi, _pivot)
+		for surface in mi.mesh.get_surface_count():
+			var arrays: Array = mi.mesh.surface_get_arrays(surface)
+			if arrays.size() <= Mesh.ARRAY_VERTEX:
+				continue
+			var raw_verts: Variant = arrays[Mesh.ARRAY_VERTEX]
+			if raw_verts == null:
+				continue
+			var verts: PackedVector3Array = raw_verts
+			var stride: int = maxi(1, verts.size() / 300)
+			var index: int = 0
+			while index < verts.size():
+				points.append(xform * verts[index])
+				index += stride
+	if points.size() < 8:
+		return Vector3.ZERO
+
+	var mean := Vector3.ZERO
+	for point in points:
+		mean += point
+	mean /= float(points.size())
+
+	var xx := 0.0
+	var yy := 0.0
+	var zz := 0.0
+	var xy := 0.0
+	var xz := 0.0
+	var yz := 0.0
+	for point in points:
+		var d: Vector3 = point - mean
+		xx += d.x * d.x
+		yy += d.y * d.y
+		zz += d.z * d.z
+		xy += d.x * d.y
+		xz += d.x * d.z
+		yz += d.y * d.z
+
+	var cov := Basis(Vector3(xx, xy, xz), Vector3(xy, yy, yz), Vector3(xz, yz, zz))
+	var axis := Vector3(1.0, 0.0, 0.0)
+	if yy >= xx and yy >= zz:
+		axis = Vector3(0.0, 1.0, 0.0)
+	elif zz >= xx and zz >= yy:
+		axis = Vector3(0.0, 0.0, 1.0)
+	for _step in 24:
+		var next_axis: Vector3 = cov * axis
+		if next_axis.length_squared() < 0.000001:
+			break
+		axis = next_axis.normalized()
+	return axis
+
+func _apply_texture(meshes: Array[MeshInstance3D]) -> void:
+	var resolved := _resolve_texture_path()
+	if resolved.is_empty():
+		if debug_verbose:
+			print(\"Katana: no texture found, model keeps its own materials.\")
+		return
+	var tex := load(resolved) as Texture2D
+	if tex == null:
+		push_warning(\"Katana: '%s' is not a Texture2D.\" % resolved)
+		return
+	var applied := 0
+	for mi in meshes:
+		if mi.mesh == null:
+			continue
+		for surface in mi.mesh.get_surface_count():
+			var existing: Material = mi.get_active_material(surface)
+			var mat: BaseMaterial3D = null
+			if existing is BaseMaterial3D:
+				mat = (existing as BaseMaterial3D).duplicate() as BaseMaterial3D
+			else:
+				var std := StandardMaterial3D.new()
+				std.metallic = texture_metallic
+				std.roughness = texture_roughness
+				mat = std
+			mat.albedo_texture = tex
+			if texture_nearest:
+				mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+			mi.set_surface_override_material(surface, mat)
+			applied += 1
+	if debug_verbose:
+		print(\"Katana: texture '%s' applied to %d surface(s).\" % [resolved, applied])
+
+
+func _resolve_texture_path() -> String:
+	var given: String = texture_path.strip_edges()
+	if not given.is_empty() and ResourceLoader.exists(given):
+		return given
+	if not auto_find_texture or _resolved_model_path.is_empty():
+		return \"\"
+
+	var folder: String = _resolved_model_path.get_base_dir()
+	var stem: String = _resolved_model_path.get_file().get_basename().to_lower()
+	var exts: Array[String] = [\"png\", \"jpg\", \"jpeg\", \"webp\", \"exr\"]
+	var folders: Array[String] = [folder, folder.path_join(\"textures\"), folder.path_join(\"Textures\")]
+
+	var fallback := \"\"
+	for dir_path in folders:
+		var dir := DirAccess.open(dir_path)
+		if dir == null:
+			continue
+		dir.list_dir_begin()
+		var entry := dir.get_next()
+		while entry != \"\":
+			if dir.current_is_dir():
+				entry = dir.get_next()
+				continue
+			var ext: String = entry.get_extension().to_lower()
+			if exts.has(ext):
+				var entry_stem: String = entry.get_basename().to_lower()
+				if entry_stem.contains(stem) or stem.contains(entry_stem) or entry_stem.contains(\"katana\"):
+					dir.list_dir_end()
+					return dir_path.path_join(entry)
+				if fallback.is_empty():
+					fallback = dir_path.path_join(entry)
+			entry = dir.get_next()
+		dir.list_dir_end()
+	return fallback
+
+
+func _build_placeholder() -> void:
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(0.06, 0.06, 1.1)
+	var mi := MeshInstance3D.new()
+	mi.name = \"Placeholder\"
+	mi.mesh = mesh
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.75, 0.78, 0.82)
+	mat.metallic = 0.8
+	mat.roughness = 0.25
+	mi.material_override = mat
+	_pivot.add_child(mi)
+	var box := BoxShape3D.new()
+	box.size = mesh.size
+	_shape.shape = box
+	_shape.position = Vector3.ZERO
+
+
+func _gather_meshes(node: Node, out: Array[MeshInstance3D]) -> void:
+	for child in node.get_children():
+		if child is MeshInstance3D:
+			out.append(child as MeshInstance3D)
+		_gather_meshes(child, out)
+
+
+func _relative_transform(node: Node3D, root: Node3D) -> Transform3D:
+	var xform := Transform3D.IDENTITY
+	var cur: Node = node
+	while cur != null and cur != root:
+		if cur is Node3D:
+			xform = (cur as Node3D).transform * xform
+		cur = cur.get_parent()
+	return xform
+
+
+func _aabb_of(meshes: Array[MeshInstance3D], root: Node3D) -> AABB:
+	var result := AABB()
+	var first := true
+	for mi in meshes:
+		var box: AABB = _relative_transform(mi, root) * mi.get_aabb()
+		if first:
+			result = box
+			first = false
+		else:
+			result = result.merge(box)
+	return result
+
+
+func _make_prompt() -> void:
+	_prompt = Label3D.new()
+	_prompt.name = \"Prompt\"
+	_prompt.text = prompt_text
+	_prompt.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_prompt.font_size = 64
+	_prompt.pixel_size = 0.0012
+	_prompt.outline_size = 16
+	_prompt.modulate = Color(1.0, 1.0, 1.0, 1.0)
+	_prompt.position = Vector3(0.0, 0.45, 0.0)
+	_prompt.visible = false
+	add_child(_prompt)
+	_prompt.top_level = true
+
+
+func set_prompt(value: bool) -> void:
+	if _prompt != null:
+		_prompt.visible = value
+
+
+func is_held() -> bool:
+	return state == State.HELD
+
+
+func _held_basis() -> Basis:
+	return Basis.from_euler(Vector3(
+		deg_to_rad(held_rotation_degrees.x),
+		deg_to_rad(held_rotation_degrees.y),
+		deg_to_rad(held_rotation_degrees.z)
+	))
+
+
+func pick_up(holder: Node3D) -> void:
+	if state == State.HELD:
+		return
+	_holder = holder
+	state = State.HELD
+	remove_from_group(\"pickup\")
+	set_prompt(false)
+	_kill_swing()
+	_pivot.rotation = _rest_rotation
+	freeze = true
+	sleeping = false
+	linear_velocity = Vector3.ZERO
+	angular_velocity = Vector3.ZERO
+	collision_layer = 0
+	collision_mask = 0
+	rotation = Vector3.ZERO
+	var hand := holder.get_node_or_null(\"Hand\") as Node3D
+	if hand == null:
+		hand = holder
+	reparent(hand, false)
+	transform = Transform3D(_held_basis(), held_offset)
+	if debug_verbose:
+		print(\"Katana: picked up by %s\" % holder.name)
+
+
+func throw_from(camera: Camera3D, inherited_velocity: Vector3, speed: float) -> void:
+	if state != State.HELD or camera == null:
+		return
+	var holder_snapshot: Node = _holder
+	state = State.THROWN
+	_holder = null
+	_thrown_time = 0.0
+	_kill_swing()
+	_pivot.rotation = _rest_rotation
+
+	var world: Node = get_tree().current_scene
+	if world == null:
+		world = get_tree().root
+
+	freeze = true
+	collision_layer = 0
+	collision_mask = 0
+	linear_velocity = Vector3.ZERO
+	angular_velocity = Vector3.ZERO
+	reparent(world, false)
+
+	var fwd: Vector3 = -camera.global_transform.basis.z
+	var cam_basis: Basis = camera.global_transform.basis.orthonormalized()
+	var spawn_dist: float = throw_spawn_distance
+
+	var excl: Array[RID] = []
+	var holder_body_check := holder_snapshot as CollisionObject3D
+	if holder_body_check != null:
+		excl.append(holder_body_check.get_rid())
+	var spawn_query := PhysicsRayQueryParameters3D.create(
+		camera.global_position,
+		camera.global_position + fwd * (spawn_dist + 1.0),
+		1,
+		excl
+	)
+	var spawn_hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(spawn_query)
+	if not spawn_hit.is_empty():
+		var hit_pos: Vector3 = spawn_hit.get(\"position\", camera.global_position)
+		spawn_dist = minf(spawn_dist, maxf(camera.global_position.distance_to(hit_pos) - 0.25, 0.25))
+
+	global_transform = Transform3D(cam_basis, camera.global_position + fwd * spawn_dist)
+
+	freeze = false
+	sleeping = false
+	collision_layer = 1
+	collision_mask = 1
+	linear_velocity = fwd * speed + inherited_velocity
+	angular_velocity = Vector3(
+		randf_range(-1.0, 1.0),
+		randf_range(-1.0, 1.0),
+		randf_range(-1.0, 1.0)
+	) * throw_spin
+
+	if ignore_thrower:
+		var holder_body := holder_snapshot as CollisionObject3D
+		if holder_body != null:
+			add_collision_exception_with(holder_body)
+
+	if debug_verbose:
+		print(\"Katana: thrown, spawn=%s velocity=%s player=%s\" % [
+			str(global_position), str(linear_velocity), str(inherited_velocity)
+		])
+
+
+func swing() -> bool:
+	if state != State.HELD or _cooldown > 0.0:
+		return false
+	_cooldown = attack_cooldown
+	_kill_swing()
+
+	var target: Vector3 = _rest_rotation + Vector3(
+		deg_to_rad(swing_pose_degrees.x),
+		deg_to_rad(swing_pose_degrees.y),
+		deg_to_rad(swing_pose_degrees.z)
+	)
+	_swing_tween = create_tween()
+	_swing_tween.set_trans(Tween.TRANS_CUBIC)
+	_swing_tween.set_ease(Tween.EASE_OUT)
+	_swing_tween.tween_property(_pivot, \"rotation\", target, swing_time)
+	_swing_tween.tween_property(_pivot, \"rotation\", _rest_rotation, swing_return_time)
+
+	_hit_scan()
+	return true
+
+
+func _hit_scan() -> void:
+	var camera := get_viewport().get_camera_3d()
+	if camera == null:
+		return
+	var from: Vector3 = camera.global_position
+	var to: Vector3 = from - camera.global_transform.basis.z * swing_range
+
+	var exclude: Array[RID] = []
+	var holder_body := _holder as CollisionObject3D
+	if holder_body != null:
+		exclude.append(holder_body.get_rid())
+
+	var query := PhysicsRayQueryParameters3D.create(from, to, 1, exclude)
+	var result: Dictionary = get_world_3d().direct_space_state.intersect_ray(query)
+	if result.is_empty():
+		if debug_print_hits:
+			print(\"katana swing: miss\")
+		return
+
+	var collider: Object = result.get(\"collider\")
+	var hit_point: Vector3 = result.get(\"position\", to)
+	if debug_print_hits:
+		print(\"katana swing: hit %s\" % str(collider))
+
+	var rb := collider as RigidBody3D
+	if rb != null:
+		var dir: Vector3 = (hit_point - from).normalized()
+		rb.sleeping = false
+		rb.apply_impulse(dir * swing_impulse * rb.mass, hit_point - rb.global_position)
+	if collider != null and collider.has_method(\"take_hit\"):
+		collider.call(\"take_hit\", swing_impulse, hit_point - from)
+
+
+func _land() -> void:
+	if floating:
+		_enter_float()
+	else:
+		state = State.FLOOR
+		_pivot.rotation = _rest_rotation
+	if not is_in_group(\"pickup\"):
+		add_to_group(\"pickup\")
+
+
+func _kill_swing() -> void:
+	if _swing_tween != null and _swing_tween.is_valid():
+		_swing_tween.kill()
+	_swing_tween = null
+"
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_8ih5n"]
+size = Vector3(0.06, 0.06, 1.1)
+
+[node name="Katana" type="RigidBody3D" unique_id=142849069]
+mass = 1.2
+physics_material_override = SubResource("PhysicsMaterial_katana")
+continuous_cd = true
+script = SubResource("GDScript_okte2")
+auto_find_model = false
+center_model = false
+
+[node name="Pivot" type="Node3D" parent="." unique_id=441895780]
+transform = Transform3D(0.654736, 0, 0, 0, 0.654736, 0, 0, 0, 0.654736, 0, 0.39748985, -0.0052549243)
+
+[node name="model" parent="Pivot" unique_id=1502524978 instance=ExtResource("2_8ih5n")]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=1218746428]
+shape = SubResource("BoxShape3D_8ih5n")

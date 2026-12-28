@@ -1,0 +1,105 @@
+[gd_scene format=3 uid="uid://ctlyrewronppr"]
+
+[ext_resource type="PackedScene" uid="uid://ojsq56j0jkwl" path="res://fpscontroler.tscn" id="1_julm7"]
+[ext_resource type="PackedScene" path="res://debug_menu.tscn" id="2_axgwx"]
+[ext_resource type="AudioStream" uid="uid://2jsnxvd0dikp" path="res://audio/jump.wav" id="2_eatbo"]
+[ext_resource type="Material" uid="uid://dnr3nhiufso6e" path="res://textures/darkfix.tres" id="2_ys0t5"]
+[ext_resource type="Material" uid="uid://b6mvjld412fm6" path="res://textures/greenfix.tres" id="3_8vdae"]
+[ext_resource type="AudioStream" uid="uid://b2vchg20x13ao" path="res://audio/land.wav" id="3_dj5sq"]
+[ext_resource type="Material" uid="uid://c6b1fgdnnwf4q" path="res://textures/redfix.tres" id="4_6seei"]
+[ext_resource type="Material" path="res://water/water_material.tres" id="5_ov2oi"]
+[ext_resource type="Texture2D" uid="uid://cnn45e47pvdal" path="res://textures/skybox-day.png" id="6_dbxb2"]
+[ext_resource type="PackedScene" path="res://physics_box.tscn" id="8_x6wp4"]
+[ext_resource type="Script" uid="uid://dw53yegarquk2" path="res://weapon_pickup.gd" id="9_e86xl"]
+[ext_resource type="PackedScene" uid="uid://b4mkjobwe1oip" path="res://low_poly_katana.glb" id="10_u53cx"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ys0t5"]
+albedo_color = Color(0.3828125, 0.18777944, 0.08563036, 1)
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_u53cx"]
+material = ExtResource("5_ov2oi")
+subdivide_width = 30
+subdivide_depth = 50
+
+[sub_resource type="PanoramaSkyMaterial" id="PanoramaSkyMaterial_x6wp4"]
+panorama = ExtResource("6_dbxb2")
+
+[sub_resource type="Sky" id="Sky_ov2oi"]
+sky_material = SubResource("PanoramaSkyMaterial_x6wp4")
+
+[sub_resource type="Environment" id="Environment_6seei"]
+background_mode = 2
+sky = SubResource("Sky_ov2oi")
+
+[node name="test" type="Node3D" unique_id=864436486]
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="." unique_id=698291772]
+transform = Transform3D(-0.8660254, -0.43301278, 0.25, 0, 0.49999997, 0.86602545, -0.50000006, 0.75, -0.43301266, 0, 0, 0)
+shadow_enabled = true
+
+[node name="CharacterBody3D" parent="." unique_id=1568547216 instance=ExtResource("1_julm7")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.1748352, 0, -0.75289845)
+jump_sound = ExtResource("2_eatbo")
+land_sound = ExtResource("3_dj5sq")
+
+[node name="level" type="Node3D" parent="." unique_id=1692982532]
+
+[node name="CSGCombiner3D" type="CSGCombiner3D" parent="level" unique_id=508414160]
+use_collision = true
+
+[node name="CSGBox3D" type="CSGBox3D" parent="level/CSGCombiner3D" unique_id=1982125444]
+transform = Transform3D(68.04691, 0, 0, 0, 68.04691, 0, 0, 0, 68.04691, 0, -0.4561441, 21.626415)
+size = Vector3(1, 0.001, 1)
+material = ExtResource("2_ys0t5")
+
+[node name="CSGBox3D2" type="CSGBox3D" parent="level/CSGCombiner3D" unique_id=746469588]
+transform = Transform3D(11.990941, 0, 0, 0, 11.582361, 3.1034842, 0, -3.1034842, 11.582361, 0.98026466, -12.040113, -49.43144)
+material_override = ExtResource("2_ys0t5")
+size = Vector3(2.4542236, 0.17382813, 6.4938965)
+material = ExtResource("2_ys0t5")
+
+[node name="tree" type="CSGCombiner3D" parent="level/CSGCombiner3D" unique_id=1643325935]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 20.87094, 9.536743e-07, 22.112923)
+
+[node name="CSGSphere3D" type="CSGSphere3D" parent="level/CSGCombiner3D/tree" unique_id=1224420906]
+transform = Transform3D(3.501306, 0, 0, 0, 3.501306, 0, 0, 0, 3.501306, 0, 3.945, 0)
+smooth_faces = false
+material = ExtResource("3_8vdae")
+
+[node name="CSGSphere3D3" type="CSGSphere3D" parent="level/CSGCombiner3D/tree" unique_id=1098600665]
+transform = Transform3D(2.2202554, 0, 0, 0, 2.2202554, 0, 0, 0, 2.2202554, 1.093, 4.554, 0)
+smooth_faces = false
+material = ExtResource("3_8vdae")
+
+[node name="CSGSphere3D2" type="CSGSphere3D" parent="level/CSGCombiner3D/tree" unique_id=819248051]
+transform = Transform3D(2.1494803, 0, 0, 0, 2.1494803, 0, 0, 0, 2.1494803, -0.982, 2.867, 0)
+smooth_faces = false
+material = ExtResource("3_8vdae")
+
+[node name="CSGCylinder3D" type="CSGCylinder3D" parent="level/CSGCombiner3D/tree" unique_id=1998845134]
+transform = Transform3D(1, 0, 0, 0, 1.7169865, 0, 0, 0, 1, 0, 1.1505136, 0.12336159)
+smooth_faces = false
+material = SubResource("StandardMaterial3D_ys0t5")
+
+[node name="CSGBox3D3" type="CSGBox3D" parent="level/CSGCombiner3D" unique_id=478463080]
+transform = Transform3D(1.0742359, 0, 0, 0, 10.071281, 0, 0, 0, 11.934993, 0, 4.622122, 8.411746)
+material = ExtResource("4_6seei")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="level" unique_id=73079778]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14.850476, 0, -5.7789435)
+mesh = SubResource("PlaneMesh_u53cx")
+
+[node name="DebugMenu" parent="." unique_id=225883411 instance=ExtResource("2_axgwx")]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=1743907261]
+environment = SubResource("Environment_6seei")
+
+[node name="PhysicsBox" parent="." unique_id=1298301748 instance=ExtResource("8_x6wp4")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.499331, 3.6443062, -0.7524197)
+
+[node name="katana" type="Node3D" parent="." unique_id=939200203]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.704147, -0.36184442, -0.16389278)
+script = ExtResource("9_e86xl")
+
+[node name="low_poly_katana" parent="katana" unique_id=1502524978 instance=ExtResource("10_u53cx")]
+transform = Transform3D(0.28039503, 0, 0, 0, 0.24909158, -0.12874295, 0, 0.12874295, 0.24909158, 0, -0.090559274, -0.3207829)

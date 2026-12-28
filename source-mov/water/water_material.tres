@@ -1,0 +1,18 @@
+[gd_resource type="ShaderMaterial" load_steps=2 format=3]
+
+[ext_resource type="Shader" path="res://water/water.gdshader" id="1_water"]
+
+[resource]
+shader = ExtResource("1_water")
+shader_parameter/shallow_color = Color(0.17, 0.46, 0.52, 0.62)
+shader_parameter/sky_tint = Color(0.56, 0.71, 0.86, 1)
+shader_parameter/wave_height = 0.06
+shader_parameter/wave_scale = 0.35
+shader_parameter/wave_speed = 0.8
+shader_parameter/normal_strength = 0.4
+shader_parameter/ripple_scale = 3.0
+shader_parameter/ripple_strength = 0.12
+shader_parameter/fresnel_power = 5.0
+shader_parameter/fresnel_boost = 0.5
+shader_parameter/opacity = 0.72
+shader_parameter/roughness_base = 0.07
