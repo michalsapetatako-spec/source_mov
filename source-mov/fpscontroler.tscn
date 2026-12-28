@@ -1,6 +1,7 @@
 [gd_scene format=3 uid="uid://ojsq56j0jkwl"]
 
 [ext_resource type="Script" uid="uid://djoic4hsotesr" path="res://fpscontroler.gd" id="1_n305w"]
+[ext_resource type="Script" path="res://box_cursor.gd" id="2_boxcursor"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_mdnkp"]
 
@@ -10,6 +11,9 @@
 script = ExtResource("1_n305w")
 platform_floor_layers = 0
 platform_on_leave = 2
+
+[node name="BoxCursor" type="Node3D" parent="."]
+script = ExtResource("2_boxcursor")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=306547213]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)

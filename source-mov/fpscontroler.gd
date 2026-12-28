@@ -58,6 +58,7 @@ extends CharacterBody3D
 @export var push_rigid_bodies := true
 @export var push_strength := 3.0
 @export var push_max_dv := 0.8
+@export var push_max_speed := 4.0
 @export var push_min_speed := 0.5
 
 @export_group("Debug")
@@ -97,6 +98,7 @@ var _head: Node3D = null
 var _head_standing_y := 0.0
 var _jump_player: AudioStreamPlayer = null
 var _land_player: AudioStreamPlayer = null
+var _box_cursor: Node = null
 
 
 func get_move_speed() -> float:
@@ -107,6 +109,7 @@ func get_move_speed() -> float:
 
 
 func _ready() -> void:
+	_box_cursor = get_node_or_null("BoxCursor")
 	for child in %WorldModel.find_children("*", "VisualInstance3D"):
 		child.set_layer_mask_value(1, false)
 		child.set_layer_mask_value(2, true)
@@ -178,10 +181,13 @@ func _play_sound(player: AudioStreamPlayer, stream: AudioStream, extra_db: float
 
 
 func _unhandled_input(event) -> void:
-	if event is InputEventMouseButton:
-		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
-	elif event.is_action_pressed("ui_cancel"):
+	if _box_cursor != null and bool(_box_cursor.call(&"handle_input", event)):
+		return
+
+	if event.is_action_pressed("ui_cancel"):
 		Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
+		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 
 	if Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
 		if event is InputEventMouseMotion:
@@ -390,8 +396,10 @@ func _handle_slide_physics(delta: float) -> void:
 		_slide_low_time = 0.0
 
 
-func _push_rigid_bodies(push_velocity: Vector3, delta: float) -> void:
+func _push_rigid_bodies(push_velocity: Vector3, _delta: float) -> void:
 	if not push_rigid_bodies:
+		return
+	if _box_cursor != null and bool(_box_cursor.call(&"is_dragging")):
 		return
 	var flat: Vector3 = Vector3(push_velocity.x, 0.0, push_velocity.z)
 	var speed: float = flat.length()
@@ -410,9 +418,13 @@ func _push_rigid_bodies(push_velocity: Vector3, delta: float) -> void:
 		push_dir = push_dir.normalized()
 		if push_dir.dot(flat) <= 0.0:
 			continue
-		var dv: float = minf(speed * push_strength * delta, push_max_dv)
+		var push_speed := minf(speed * push_strength, push_max_speed)
+		var current_push_speed := rb.linear_velocity.dot(push_dir)
+		if current_push_speed >= push_speed:
+			continue
+		var dv := minf(push_speed - current_push_speed, push_max_dv)
 		rb.sleeping = false
-		rb.apply_impulse(push_dir * dv * rb.mass, col.get_position() - rb.global_position)
+		rb.apply_central_impulse(push_dir * dv * rb.mass)
 		if debug_physics:
 			print("push %s dv=%.3f speed=%.2f" % [rb.name, dv, speed])
 
@@ -490,6 +502,17 @@ func _handle_ground_physics(delta: float) -> void:
 	_headbob_effect(delta)
 
 
+func _is_on_rigid_body() -> bool:
+	if not is_on_floor():
+		return false
+	var floor_threshold := cos(floor_max_angle)
+	for i in get_slide_collision_count():
+		var collision := get_slide_collision(i)
+		if collision.get_normal().dot(up_direction) >= floor_threshold:
+			return collision.get_collider() is RigidBody3D
+	return false
+
+
 func _physics_process(delta: float) -> void:
 	var input_dir = Input.get_vector("left", "right", "up", "down").normalized()
 	wish_dir = self.global_transform.basis * Vector3(input_dir.x, 0.0, input_dir.y)
@@ -499,7 +522,11 @@ func _physics_process(delta: float) -> void:
 
 	var was_on_floor: bool = is_on_floor()
 	var crouching: bool = Input.is_action_pressed("crouch")
-	var jump_pressed: bool = Input.is_action_just_pressed("jump") or (AutoBhop and Input.is_action_pressed("jump"))
+	var jump_just_pressed := Input.is_action_just_pressed("jump")
+	var jump_held := Input.is_action_pressed("jump")
+	# Held jump must not repeatedly launch the player from a rigid body.
+	var on_rigid_body := _is_on_rigid_body()
+	var jump_pressed := jump_just_pressed or (AutoBhop and jump_held and not on_rigid_body)
 
 	_jump_this_tick = false
 	_wall_jump_this_tick = false
