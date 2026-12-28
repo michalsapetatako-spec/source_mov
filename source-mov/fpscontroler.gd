@@ -43,8 +43,6 @@ extends CharacterBody3D
 @export var wall_jump_enabled := true
 @export var wall_jump_vertical := 6.5
 @export var wall_jump_push := 7.5
-@export var wall_jump_keep_momentum := 0.6
-@export var wall_jump_max_speed := 14.0
 @export var wall_jump_grace := 0.12
 @export var wall_jump_cooldown := 0.5
 @export var wall_jump_lockout := 0.2
@@ -85,6 +83,7 @@ var _slide_air_time := 0.0
 var _slide_low_time := 0.0
 var _debug_timer := 0.0
 var _wall_normal := Vector3.ZERO
+var _last_pre_move_velocity := Vector3.ZERO
 var _wall_grace_left := 0.0
 var _wall_jump_cd_left := 0.0
 var _wall_jump_this_tick := false
@@ -440,13 +439,22 @@ func _try_wall_jump(jump_pressed: bool) -> bool:
 	if absf(n.y) > 0.7:
 		return false
 	_end_slide()
-	var tangent: Vector3 = velocity - n * velocity.dot(n)
-	tangent.y = 0.0
-	tangent *= wall_jump_keep_momentum
-	velocity = tangent + n * wall_jump_push
-	velocity.y = wall_jump_vertical
-	if wall_jump_max_speed > 0.0:
-		_clamp_horizontal_speed(wall_jump_max_speed)
+	var jump_velocity := velocity
+	if _last_pre_move_velocity.length_squared() > 0.0001:
+		jump_velocity = _last_pre_move_velocity
+	var horizontal_speed := Vector2(jump_velocity.x, jump_velocity.z).length()
+	var wall_normal := Vector3(n.x, 0.0, n.z).normalized()
+	var horizontal_velocity := Vector3(jump_velocity.x, 0.0, jump_velocity.z)
+	var tangent := horizontal_velocity - wall_normal * horizontal_velocity.dot(wall_normal)
+	var jump_horizontal := tangent + wall_normal * wall_jump_push
+	if horizontal_speed > 0.001:
+		# Redirect the existing horizontal momentum instead of damping or capping it.
+		if jump_horizontal.length_squared() > 0.0001:
+			jump_horizontal = jump_horizontal.normalized() * horizontal_speed
+		else:
+			jump_horizontal = wall_normal * horizontal_speed
+	velocity = jump_horizontal
+	velocity.y = maxf(wall_jump_vertical, jump_velocity.y)
 	motion_mode = CharacterBody3D.MOTION_MODE_GROUNDED
 	_wall_jump_cd_left = wall_jump_cooldown
 	_wall_jump_lockout_left = wall_jump_lockout
@@ -590,6 +598,8 @@ func _physics_process(delta: float) -> void:
 		self.velocity *= sv_maxvelocity / total
 
 	var pre_move_velocity: Vector3 = self.velocity
+	# Keep the pre-collision velocity for a wall jump on the next physics tick.
+	_last_pre_move_velocity = pre_move_velocity
 	move_and_slide()
 	_push_rigid_bodies(pre_move_velocity, delta)
 
