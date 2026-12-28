@@ -11,6 +11,7 @@ var _spawn_transform: Transform3D
 
 
 func _ready() -> void:
+	add_to_group("physics_box")
 	_spawn_transform = global_transform
 	_apply()
 
