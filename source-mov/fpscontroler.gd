@@ -98,6 +98,7 @@ var _head_standing_y := 0.0
 var _jump_player: AudioStreamPlayer = null
 var _land_player: AudioStreamPlayer = null
 var _box_puller: Node = null
+var _katana: Node = null
 
 
 func get_move_speed() -> float:
@@ -110,6 +111,7 @@ func get_move_speed() -> float:
 func _ready() -> void:
 	add_to_group("player")
 	_box_puller = get_node_or_null("BoxPuller")
+	_katana = get_node_or_null("Head/Camera3D/Katana")
 	var settings := get_node_or_null("/root/GameSettings")
 	if settings != null:
 		look_sensitivity = float(settings.get("look_sensitivity"))
@@ -184,6 +186,9 @@ func _play_sound(player: AudioStreamPlayer, stream: AudioStream, extra_db: float
 
 
 func _unhandled_input(event) -> void:
+	if _katana != null and _katana.has_method("handle_input"):
+		if bool(_katana.call(&"handle_input", event)):
+			return
 	if _box_puller != null and bool(_box_puller.call(&"handle_input", event)):
 		return
 
