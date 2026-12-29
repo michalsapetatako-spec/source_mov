@@ -72,7 +72,7 @@ func _show_main_menu() -> void:
 	_add_label("SOURCE MOV", 34, Color(0.92, 0.95, 1.0))
 	_add_label("Testowy poziom", 18, Color(0.45, 0.8, 1.0))
 	_add_label(
-		"Zbierz Mikołaja, aby ukończyć poziom.", 14, Color(0.65, 0.72, 0.82)
+		"Zbierz świecącą kulę, aby ukończyć poziom.", 14, Color(0.65, 0.72, 0.82)
 	)
 	var play_button := _add_button("Play")
 	play_button.pressed.connect(_on_play_pressed)
