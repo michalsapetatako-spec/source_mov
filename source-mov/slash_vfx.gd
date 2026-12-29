@@ -1,62 +1,80 @@
 extends Node3D
 
-const ARC_SEGMENTS := 40
-const ARC_CENTER := Vector3(0.34, -0.34, -1.27)
-const ARC_RADIUS := 0.78
-const ARC_WIDTH := 0.028
-const ARC_START_ANGLE := 1.48352986419518
-const ARC_END_ANGLE := 3.75245885917376
-const VFX_DURATION := 0.3
+const TRAIL_WIDTH := 0.025
+const VFX_DURATION := 0.32
 
-var _arc: MeshInstance3D
-var _arc_material: StandardMaterial3D
+var _trail: MeshInstance3D
+var _trail_material: StandardMaterial3D
 var _sparks: CPUParticles3D
 var _flash: OmniLight3D
 var _life := -1.0
-var _direction := 1
 
 
 func _ready() -> void:
-	_build_arc()
+	_build_trail()
 	_build_sparks()
 	_build_flash()
 
 
-func _build_arc() -> void:
-	_arc = MeshInstance3D.new()
-	_arc.name = "SlashArc"
-	_arc.position = ARC_CENTER
-	_arc.mesh = _make_arc_mesh()
-	_arc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_arc_material = StandardMaterial3D.new()
-	_arc_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_arc_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_arc_material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_arc_material.albedo_color = Color(0.2, 0.85, 1.0, 0.0)
-	_arc_material.emission_enabled = true
-	_arc_material.emission = Color(0.2, 0.85, 1.0)
-	_arc_material.emission_energy_multiplier = 0.0
-	_arc.material_override = _arc_material
-	_arc.visible = false
-	add_child(_arc)
+func _build_trail() -> void:
+	_trail = MeshInstance3D.new()
+	_trail.name = "SlashTrail"
+	_trail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_trail_material = StandardMaterial3D.new()
+	_trail_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_trail_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_trail_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_trail_material.albedo_color = Color(0.2, 0.85, 1.0, 0.0)
+	_trail_material.emission_enabled = true
+	_trail_material.emission = Color(0.2, 0.85, 1.0)
+	_trail_material.emission_energy_multiplier = 0.0
+	_trail.material_override = _trail_material
+	_trail.visible = false
+	add_child(_trail)
 
 
-func _make_arc_mesh() -> ArrayMesh:
+## Points are in the katana root's camera-local space and follow the blade tip.
+func play_slash(points: PackedVector3Array) -> void:
+	if points.size() < 2:
+		return
+	_life = 0.0
+	_trail.mesh = _make_trail_mesh(points)
+	_trail.visible = true
+	_set_trail_alpha(0.85)
+	_trail_material.emission_energy_multiplier = 5.0
+	var impact := points[int(points.size() * 0.5)]
+	_sparks.position = impact
+	_flash.position = impact
+	_sparks.restart()
+	_sparks.emitting = true
+	_flash.light_energy = 3.5
+
+
+func _make_trail_mesh(points: PackedVector3Array) -> ArrayMesh:
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var indices := PackedInt32Array()
-	for i in range(ARC_SEGMENTS + 1):
-		var t := float(i) / float(ARC_SEGMENTS)
-		var angle := lerpf(ARC_START_ANGLE, ARC_END_ANGLE, t)
-		var radial := Vector3(cos(angle), sin(angle), 0.0)
-		var center := radial * ARC_RADIUS
-		var taper := 0.3 + 0.7 * sin(PI * t)
-		var half_width := ARC_WIDTH * taper
-		vertices.append(center - radial * half_width)
-		vertices.append(center + radial * half_width)
+	for i in range(points.size()):
+		var tangent: Vector3
+		if i == 0:
+			tangent = points[1] - points[0]
+		elif i == points.size() - 1:
+			tangent = points[i] - points[i - 1]
+		else:
+			tangent = points[i + 1] - points[i - 1]
+		var side := Vector3(-tangent.y, tangent.x, 0.0)
+		if side.length_squared() < 0.000001:
+			side = Vector3.RIGHT
+		else:
+			side = side.normalized()
+		var progress := float(i) / float(points.size() - 1)
+		var taper := 0.25 + 0.75 * sin(PI * progress)
+		var half_width := TRAIL_WIDTH * taper
+		vertices.append(points[i] - side * half_width)
+		vertices.append(points[i] + side * half_width)
 		normals.append(Vector3(0.0, 0.0, 1.0))
 		normals.append(Vector3(0.0, 0.0, 1.0))
-		if i < ARC_SEGMENTS:
+		if i < points.size() - 1:
 			var n := i * 2
 			indices.append_array(PackedInt32Array([n, n + 1, n + 2, n + 1, n + 3, n + 2]))
 	var arrays := []
@@ -72,9 +90,8 @@ func _make_arc_mesh() -> ArrayMesh:
 func _build_sparks() -> void:
 	_sparks = CPUParticles3D.new()
 	_sparks.name = "SlashSparks"
-	_sparks.position = Vector3(-0.12, 0.08, -1.12)
-	_sparks.amount = 28
-	_sparks.lifetime = 0.35
+	_sparks.amount = 32
+	_sparks.lifetime = 0.32
 	_sparks.one_shot = true
 	_sparks.explosiveness = 1.0
 	_sparks.local_coords = false
@@ -106,32 +123,20 @@ func _build_sparks() -> void:
 func _build_flash() -> void:
 	_flash = OmniLight3D.new()
 	_flash.name = "SlashFlash"
-	_flash.position = Vector3(-0.12, 0.08, -1.12)
 	_flash.light_color = Color(0.2, 0.8, 1.0)
 	_flash.light_energy = 0.0
 	_flash.omni_range = 2.5
 	add_child(_flash)
 
 
-func play_slash(direction: int) -> void:
-	_direction = direction
-	_life = 0.0
-	_arc.visible = true
-	_arc.rotation = Vector3.ZERO
-	_arc.scale = Vector3.ONE * 0.9
-	_set_arc_alpha(0.9)
-	_arc_material.emission_energy_multiplier = 5.0
-	_sparks.rotation = Vector3(0.0, 0.0, deg_to_rad(25.0) * direction)
-	_sparks.restart()
-	_sparks.emitting = true
-	_flash.light_energy = 3.5
-
-
 func stop() -> void:
 	_life = -1.0
-	_arc.visible = false
-	_sparks.emitting = false
-	_flash.light_energy = 0.0
+	if _trail != null:
+		_trail.visible = false
+	if _sparks != null:
+		_sparks.emitting = false
+	if _flash != null:
+		_flash.light_energy = 0.0
 
 
 func _process(delta: float) -> void:
@@ -140,16 +145,16 @@ func _process(delta: float) -> void:
 	_life += delta
 	var t := clampf(_life / VFX_DURATION, 0.0, 1.0)
 	var fade := pow(1.0 - t, 1.4)
-	_set_arc_alpha(0.9 * fade)
-	_arc_material.emission_energy_multiplier = 5.0 * fade
-	_arc.scale = Vector3.ONE * lerpf(0.9, 1.08, t)
+	_set_trail_alpha(0.85 * fade)
+	_trail_material.emission_energy_multiplier = 5.0 * fade
 	_flash.light_energy = 3.5 * (1.0 - t)
 	if t >= 1.0:
 		stop()
 
 
-func _set_arc_alpha(alpha: float) -> void:
-	_arc_material.albedo_color = Color(0.2, 0.85, 1.0, alpha)
+func _set_trail_alpha(alpha: float) -> void:
+	if _trail_material != null:
+		_trail_material.albedo_color = Color(0.2, 0.85, 1.0, alpha)
 
 
 func _exit_tree() -> void:
