@@ -1,16 +1,19 @@
 extends Node3D
 
-const EQUIP_DURATION := 0.32
-const SLASH_DURATION := 0.48
-const WEAPON_SCALE := 0.48
+const EQUIP_DURATION := 0.18
+const SLASH_DURATION := 0.24
+const WEAPON_SCALE := 0.65
+const EQUIP_START_SCALE := 0.42
 
-# First-person grip: upright on the right, with the blade pointing upward.
-const BASE_POSITION := Vector3(0.88, -0.45, -0.95)
-const BASE_ROLL := -0.174532925 # -10 degrees
-const WINDUP_POSITION := Vector3(0.82, -0.38, -0.95)
+# The GLB blade runs along local -Z. This basis turns that axis upward and
+# puts the broad face toward the camera, keeping the ready sword at the right.
+const BASE_POSITION := Vector3(0.97, -0.50, -1.04)
+const BASE_PITCH := -0.366519143 # -21 degrees
+const BASE_ROLL := -0.575958653 # -33 degrees
+const WINDUP_POSITION := Vector3(0.98, -0.58, -1.04)
 const WINDUP_ROLL := -0.349065850 # -20 degrees
-const STRIKE_POSITION := Vector3(-0.05, -0.40, -1.0)
-const STRIKE_ROLL := 1.745329252 # 100 degrees
+const STRIKE_POSITION := Vector3(-0.48, -0.35, -1.0)
+const STRIKE_ROLL := 2.094395102 # 120 degrees
 const BLADE_TIP_LOCAL := Vector3(0.003637, 0.136728, -1.355507)
 const TRAIL_SAMPLES := 32
 
@@ -48,7 +51,11 @@ func _toggle_equip() -> void:
 	if _equipped:
 		_equip_elapsed = 0.0
 		_pivot.visible = true
-		_pivot.scale = Vector3.ONE * 0.30
+		_pivot.transform = _transform_for_roll(
+			BASE_POSITION + Vector3(0.10, -0.20, 0.08),
+			BASE_ROLL,
+			EQUIP_START_SCALE
+		)
 	else:
 		_equip_elapsed = -1.0
 		_pivot.visible = false
@@ -78,9 +85,10 @@ func _update_equip(delta: float) -> void:
 	_equip_elapsed += delta
 	var t := clampf(_equip_elapsed / EQUIP_DURATION, 0.0, 1.0)
 	var eased := 1.0 - pow(1.0 - t, 3.0)
-	_pivot.transform = _base_transform()
-	_pivot.position = BASE_POSITION + Vector3(0.15, -0.35, 0.10) * (1.0 - eased)
-	_pivot.scale = Vector3.ONE * lerpf(0.30, WEAPON_SCALE, eased)
+	var position := BASE_POSITION + Vector3(0.10, -0.20, 0.08) * (1.0 - eased)
+	var scale := lerpf(EQUIP_START_SCALE, WEAPON_SCALE, eased)
+	# Set the complete transform so position and scale cannot be applied twice.
+	_pivot.transform = _transform_for_roll(position, BASE_ROLL, scale)
 	if t >= 1.0:
 		_equip_elapsed = -1.0
 		_reset_pose()
@@ -89,20 +97,16 @@ func _update_equip(delta: float) -> void:
 func _update_slash(delta: float) -> void:
 	_slash_elapsed += delta
 	var t := clampf(_slash_elapsed / SLASH_DURATION, 0.0, 1.0)
-	_pose_slash(t)
+	_pivot.transform = _slash_transform(t)
 	if not _vfx_fired and t >= 0.18:
 		_vfx_fired = true
-		_vfx.call("play_slash", _make_slash_trail())
+		_vfx.call("play_slash", _make_slash_trail(), SLASH_DURATION * 0.40)
 	if t >= 1.0:
 		_slash_elapsed = -1.0
 		_reset_pose()
 
 
-func _pose_slash(t: float) -> void:
-	_pivot.transform = _slash_transform(t)
-
-
-## A single continuous sweep: wind up on the right, slash down-left, recover upright.
+## One continuous down-left sweep, followed by a quick return to the ready pose.
 func _slash_transform(t: float) -> Transform3D:
 	var position := BASE_POSITION
 	var roll := BASE_ROLL
@@ -111,14 +115,16 @@ func _slash_transform(t: float) -> Transform3D:
 		position = BASE_POSITION.lerp(WINDUP_POSITION, u)
 		roll = lerpf(BASE_ROLL, WINDUP_ROLL, u)
 	elif t < 0.58:
-		var u := _smooth((t - 0.18) / 0.40)
-		position = WINDUP_POSITION.lerp(STRIKE_POSITION, u)
-		roll = lerpf(WINDUP_ROLL, STRIKE_ROLL, u)
+		var value := (t - 0.18) / 0.40
+		# The roll leads slightly while the grip travels across the view. This
+		# produces a diagonal arc instead of an alternating rotation/wiggle.
+		position = WINDUP_POSITION.lerp(STRIKE_POSITION, _position_ease(value))
+		roll = lerpf(WINDUP_ROLL, STRIKE_ROLL, _roll_ease(value))
 	else:
 		var u := _smooth((t - 0.58) / 0.42)
 		position = STRIKE_POSITION.lerp(BASE_POSITION, u)
 		roll = lerpf(STRIKE_ROLL, BASE_ROLL, u)
-	return _transform_for_roll(position, roll)
+	return _transform_for_roll(position, roll, WEAPON_SCALE)
 
 
 func _upright_basis() -> Basis:
@@ -130,13 +136,16 @@ func _upright_basis() -> Basis:
 	)
 
 
-func _transform_for_roll(position: Vector3, roll: float) -> Transform3D:
-	var basis := Basis.from_euler(Vector3(0.0, 0.0, roll)) * _upright_basis()
-	return Transform3D(basis.scaled(Vector3.ONE * WEAPON_SCALE), position)
+func _transform_for_roll(
+	position: Vector3, roll: float, scale: float = WEAPON_SCALE
+) -> Transform3D:
+	# Godot's default YXZ order applies pitch before roll: Rz * Rx.
+	var basis := Basis.from_euler(Vector3(BASE_PITCH, 0.0, roll)) * _upright_basis()
+	return Transform3D(basis.scaled(Vector3.ONE * scale), position)
 
 
 func _base_transform() -> Transform3D:
-	return _transform_for_roll(BASE_POSITION, BASE_ROLL)
+	return _transform_for_roll(BASE_POSITION, BASE_ROLL, WEAPON_SCALE)
 
 
 ## Sample the actual blade tip along the strike so the VFX follows the same arc.
@@ -149,9 +158,8 @@ func _make_slash_trail() -> PackedVector3Array:
 
 
 func _update_idle() -> void:
-	var time := float(Time.get_ticks_msec()) * 0.001
+	# Keep the ready pose steady; the attack itself supplies the movement.
 	_pivot.transform = _base_transform()
-	_pivot.position += Vector3(0.0, sin(time * 2.2) * 0.004, 0.0)
 
 
 func _reset_pose() -> void:
@@ -161,4 +169,14 @@ func _reset_pose() -> void:
 
 
 func _smooth(value: float) -> float:
-	return value * value * (3.0 - 2.0 * value)
+	var v := clampf(value, 0.0, 1.0)
+	return v * v * (3.0 - 2.0 * v)
+
+
+func _position_ease(value: float) -> float:
+	return pow(clampf(value, 0.0, 1.0), 2.5)
+
+
+func _roll_ease(value: float) -> float:
+	var v := clampf(value, 0.0, 1.0)
+	return 1.0 - pow(1.0 - v, 1.5)
