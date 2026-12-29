@@ -29,3 +29,10 @@ script = ExtResource("2_vfx")
 libraries = {
 &"": SubResource("AnimationLibrary_katana")
 }
+
+[node name="EditorPreviewCamera" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 2)
+current = false
+fov = 60.0
+near = 0.01
+far = 100.0
