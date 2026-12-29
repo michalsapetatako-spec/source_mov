@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" uid="uid://djoic4hsotesr" path="res://fpscontroler.gd" id="1_n305w"]
 [ext_resource type="Script" path="res://box_puller.gd" id="2_boxpuller"]
+[ext_resource type="PackedScene" path="res://katana.tscn" id="3_katana"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_mdnkp"]
 
@@ -33,3 +34,6 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.4972734, 0)
 [node name="Camera3D" type="Camera3D" parent="Head" unique_id=1372506015]
 unique_name_in_owner = true
 cull_mask = 1048573
+
+[node name="Katana" parent="Head/Camera3D" instance=ExtResource("3_katana")]
+unique_name_in_owner = true
