@@ -1,15 +1,31 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://katana.gd" id="1_script"]
 [ext_resource type="Script" path="res://slash_vfx.gd" id="2_vfx"]
 [ext_resource type="PackedScene" path="res://katana.glb" id="3_model"]
+[ext_resource type="Animation" path="res://katana_slash.tres" id="4_slash"]
+[ext_resource type="Animation" path="res://katana_reset.tres" id="5_reset"]
+[ext_resource type="Animation" path="res://katana_equip.tres" id="6_equip"]
+
+[sub_resource type="AnimationLibrary" id="AnimationLibrary_katana"]
+_data = {
+&"RESET": ExtResource("5_reset"),
+&"Equip": ExtResource("6_equip"),
+&"Slash": ExtResource("4_slash")
+}
 
 [node name="Katana" type="Node3D"]
 script = ExtResource("1_script")
 
 [node name="WeaponPivot" type="Node3D" parent="."]
+transform = Transform3D(0.12686776, -0.54513587, -0.33050182, 0.19535922, 0.35401537, -0.50892818, 0.60682728, 0, 0.23293917, 0.97, -0.5, -1.04)
 
 [node name="Model" parent="WeaponPivot" instance=ExtResource("3_model")]
 
 [node name="SlashVFX" type="Node3D" parent="."]
 script = ExtResource("2_vfx")
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="."]
+libraries = {
+&"": SubResource("AnimationLibrary_katana")
+}
